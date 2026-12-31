@@ -629,7 +629,9 @@ export function IpoCanvas() {
                       border: spec.openRule
                         ? 'none'
                         : `${spec.cardBorderWidth} solid ${spec.cardBorder}`,
-                      borderLeft: `4px solid ${spec.processAccentBar}`,
+                      borderBottom: spec.openRule
+                        ? `1px solid ${spec.rowSeparator}`
+                        : `${spec.cardBorderWidth} solid ${spec.cardBorder}`,
                       boxShadow: spec.cardShadow,
                     }}
                   >
