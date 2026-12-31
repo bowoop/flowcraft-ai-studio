@@ -17,7 +17,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: 'FlowCraft AI Studio — Hybrid AI Flowchart Maker',
   description:
-    'Professional hybrid flowchart studio combining indentation-based Mini-DSL, ELK.js collision-free auto-layout, true auto-fit ISO shapes, and Gemini 2.5 Flash multimodal AI.',
+    'Professional hybrid flowchart studio combining indentation-based Mini-DSL, ELK.js collision-free auto-layout, true auto-fit ISO shapes, and Gemini 3.5 Flash-Lite multimodal AI.',
 };
 
 export default function RootLayout({

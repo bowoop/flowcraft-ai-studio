@@ -114,7 +114,7 @@ export async function POST(req: NextRequest) {
 
     const ai = new GoogleGenAI({ apiKey: apiKeyToUse });
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       contents: contents as Parameters<typeof ai.models.generateContent>[0]['contents'],
       config: {
         systemInstruction: SYSTEM_PROMPT,

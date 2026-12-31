@@ -283,7 +283,7 @@ export function AiModal({
                   FlowCraft AI Assistant
                 </Dialog.Title>
                 <Dialog.Description className="text-xs opacity-70 mt-0.5">
-                  Powered by <code className="font-mono">gemini-2.5-flash</code> · Structured JSON → Mini-DSL → ELK Auto-Layout
+                  Powered by <code className="font-mono">gemini-3.5-flash-lite</code> · Structured JSON → Mini-DSL → ELK Auto-Layout
                 </Dialog.Description>
               </div>
             </div>

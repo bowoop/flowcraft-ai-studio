@@ -78,7 +78,7 @@ export function PasscodeDialog({
                   AI Access &amp; BYOK Settings
                 </Dialog.Title>
                 <Dialog.Description className="text-xs opacity-70 mt-0.5">
-                  Manual editor &amp; export are always free. Configure access for Gemini 2.5 Flash AI.
+                  Manual editor &amp; export are always free. Configure access for Gemini 3.5 Flash-Lite AI.
                 </Dialog.Description>
               </div>
             </div>
