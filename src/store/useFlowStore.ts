@@ -808,12 +808,14 @@ export const useFlowStore = create<FlowStoreState>((set, get) => ({
 
     if (nextMode === 'ipo') {
       const ipo = parseIpoDsl(found.dslText);
+      const coercedTheme: ThemeId =
+        found.theme === 'academic-mono' ? 'academic-mono' : 'corporate-slate';
       set({
         activeDiagramId: found.id,
         mode: 'ipo',
         title: found.title,
         dslText: found.dslText,
-        theme: found.theme,
+        theme: coercedTheme,
         direction: found.direction,
         ipoHeaders: ipo.headers,
         ipoRows: ipo.rows,

@@ -73,7 +73,14 @@ export function TopBar({ onOpenAi, onOpenSettings, onToast }: TopBarProps) {
   const redo = useFlowStore((s) => s.redo);
 
   const theme = THEMES[themeId] ?? THEMES['canva-clean'];
-  const isDark = theme.isDark;
+  const effectiveIpoThemeId: ThemeId =
+    themeId === 'academic-mono' ? 'academic-mono' : 'corporate-slate';
+  const displayedTheme = mode === 'ipo' ? THEMES[effectiveIpoThemeId] : theme;
+  const availableThemes: ThemeId[] =
+    mode === 'ipo'
+      ? ['corporate-slate', 'academic-mono']
+      : (Object.keys(THEMES) as ThemeId[]);
+  const isDark = mode === 'ipo' ? false : theme.isDark;
 
   const [transparentBg, setTransparentBg] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -421,7 +428,7 @@ export function TopBar({ onOpenAi, onOpenSettings, onToast }: TopBarProps) {
               )}
             >
               <Palette className="w-3.5 h-3.5 text-indigo-500" />
-              <span className="hidden lg:inline">{theme.name}</span>
+              <span className="hidden lg:inline">{displayedTheme.name}</span>
               <ChevronDown className="w-3 h-3 opacity-60 hidden lg:inline" />
             </button>
           </DropdownMenu.Trigger>
@@ -433,11 +440,12 @@ export function TopBar({ onOpenAi, onOpenSettings, onToast }: TopBarProps) {
               className={cn(menuContentClass, 'w-64')}
             >
               <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider opacity-60">
-                5 Visual Themes
+                {mode === 'ipo' ? '2 IPO Styles (PKM Ready)' : '5 Visual Themes'}
               </div>
-              {(Object.keys(THEMES) as ThemeId[]).map((tid) => {
+              {availableThemes.map((tid) => {
                 const t = THEMES[tid];
-                const active = tid === themeId;
+                const active =
+                  mode === 'ipo' ? tid === effectiveIpoThemeId : tid === themeId;
                 return (
                   <DropdownMenu.Item
                     key={tid}
