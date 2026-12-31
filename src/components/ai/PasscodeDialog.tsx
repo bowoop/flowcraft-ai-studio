@@ -108,7 +108,7 @@ export function PasscodeDialog({
                   type={showPasscode ? 'text' : 'password'}
                   value={passcode}
                   onChange={(e) => setPasscode(e.target.value)}
-                  placeholder="e.g. flow2026"
+                  placeholder="Enter access passcode"
                   className={cn(
                     'w-full rounded-xl border px-3 py-2 pr-9 text-sm outline-none focus:ring-2 focus:ring-indigo-500/40',
                     isDark
