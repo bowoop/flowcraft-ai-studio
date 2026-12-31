@@ -8,11 +8,13 @@ import { decodeShareHash } from '@/engine/export';
 import { TopBar } from '@/components/TopBar';
 import { DslEditor } from '@/components/editor/DslEditor';
 import { FlowCanvas } from '@/components/canvas/FlowCanvas';
+import { IpoCanvas } from '@/components/canvas/IpoCanvas';
 import { AiModal } from '@/components/ai/AiModal';
 import { PasscodeDialog } from '@/components/ai/PasscodeDialog';
 import { cn } from '@/lib/utils';
 
 export default function FlowCraftStudioPage() {
+  const mode = useFlowStore((s) => s.mode);
   const themeId = useFlowStore((s) => s.theme);
   const hydrateFromStorage = useFlowStore((s) => s.hydrateFromStorage);
   const importState = useFlowStore((s) => s.importState);
@@ -241,7 +243,7 @@ export default function FlowCraftStudioPage() {
             )}
           </button>
 
-          <FlowCanvas />
+          {mode === 'ipo' ? <IpoCanvas /> : <FlowCanvas />}
         </section>
       </main>
 

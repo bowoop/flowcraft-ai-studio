@@ -20,6 +20,25 @@ export type NodeAccent =
 
 export type LayoutDirection = 'DOWN' | 'RIGHT';
 
+export type DiagramMode = 'iso' | 'ipo';
+
+export interface IpoRow {
+  id: string;
+  input: string;
+  processTitle: string;
+  processBody: string;
+  output: string;
+  outputBadge?: string;
+  connectFrom?: string[];
+}
+
+export interface IpoPayload {
+  mode: 'ipo';
+  title: string;
+  headers: [string, string, string];
+  rows: IpoRow[];
+}
+
 export type ThemeId =
   | 'canva-clean'
   | 'corporate-slate'
@@ -84,6 +103,7 @@ export interface SavedDiagram {
   dslText: string;
   theme: ThemeId;
   direction: LayoutDirection;
+  mode?: DiagramMode;
   updatedAt: number;
 }
 

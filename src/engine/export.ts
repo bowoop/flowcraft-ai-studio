@@ -3,13 +3,14 @@ import { jsPDF } from 'jspdf';
 import LZString from 'lz-string';
 import { getNodesBounds, getViewportForBounds } from '@xyflow/react';
 import { THEMES } from '@/lib/themes';
-import type { FlowNode, LayoutDirection, ThemeId } from '@/types/flow';
+import type { DiagramMode, FlowNode, LayoutDirection, ThemeId } from '@/types/flow';
 
 export interface SharePayload {
   title: string;
   dslText: string;
   theme: ThemeId;
   direction: LayoutDirection;
+  mode?: DiagramMode;
 }
 
 export function encodeShareUrl(payload: SharePayload): string {
@@ -39,6 +40,7 @@ export function decodeShareHash(hash: string): SharePayload | null {
         ? parsed.theme
         : 'canva-clean') as ThemeId,
       direction: parsed.direction === 'RIGHT' ? 'RIGHT' : 'DOWN',
+      mode: parsed.mode === 'ipo' ? 'ipo' : 'iso',
     };
   } catch {
     return null;
@@ -86,33 +88,57 @@ function exportFilter(node: HTMLElement): boolean {
   return true;
 }
 
+function getTargetElement(mode: DiagramMode): {
+  el: HTMLElement;
+  isIpo: boolean;
+} {
+  if (mode === 'ipo') {
+    const ipoEl = document.getElementById('ipo-export-root');
+    if (!ipoEl) throw new Error('IPO matrix canvas not found');
+    return { el: ipoEl, isIpo: true };
+  }
+  const viewportEl = document.querySelector(
+    '.react-flow__viewport'
+  ) as HTMLElement | null;
+  if (!viewportEl) throw new Error('Canvas viewport not found');
+  return { el: viewportEl, isIpo: false };
+}
+
 export async function exportPng(options: {
   nodes: FlowNode[];
   title: string;
   themeId: ThemeId;
   pixelRatio: 2 | 3;
   transparent: boolean;
+  mode?: DiagramMode;
 }) {
-  const viewportEl = document.querySelector(
-    '.react-flow__viewport'
-  ) as HTMLElement | null;
-  if (!viewportEl) throw new Error('Canvas viewport not found');
-
-  const { width, height, viewport } = getExportDimensions(options.nodes);
+  const mode = options.mode ?? 'iso';
+  const { el, isIpo } = getTargetElement(mode);
   const theme = THEMES[options.themeId] ?? THEMES['canva-clean'];
+  const bg = options.transparent ? 'transparent' : theme.canvasBg;
 
-  const dataUrl = await toPng(viewportEl, {
-    backgroundColor: options.transparent ? 'transparent' : theme.canvasBg,
-    width,
-    height,
-    pixelRatio: options.pixelRatio,
-    filter: exportFilter,
-    style: {
-      width: `${width}px`,
-      height: `${height}px`,
-      transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
-    },
-  });
+  let dataUrl: string;
+  if (isIpo) {
+    dataUrl = await toPng(el, {
+      backgroundColor: bg,
+      pixelRatio: options.pixelRatio,
+      filter: exportFilter,
+    });
+  } else {
+    const { width, height, viewport } = getExportDimensions(options.nodes);
+    dataUrl = await toPng(el, {
+      backgroundColor: bg,
+      width,
+      height,
+      pixelRatio: options.pixelRatio,
+      filter: exportFilter,
+      style: {
+        width: `${width}px`,
+        height: `${height}px`,
+        transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
+      },
+    });
+  }
 
   triggerDownload(
     dataUrl,
@@ -125,26 +151,33 @@ export async function exportSvg(options: {
   title: string;
   themeId: ThemeId;
   transparent: boolean;
+  mode?: DiagramMode;
 }) {
-  const viewportEl = document.querySelector(
-    '.react-flow__viewport'
-  ) as HTMLElement | null;
-  if (!viewportEl) throw new Error('Canvas viewport not found');
-
-  const { width, height, viewport } = getExportDimensions(options.nodes);
+  const mode = options.mode ?? 'iso';
+  const { el, isIpo } = getTargetElement(mode);
   const theme = THEMES[options.themeId] ?? THEMES['canva-clean'];
+  const bg = options.transparent ? 'transparent' : theme.canvasBg;
 
-  const dataUrl = await toSvg(viewportEl, {
-    backgroundColor: options.transparent ? 'transparent' : theme.canvasBg,
-    width,
-    height,
-    filter: exportFilter,
-    style: {
-      width: `${width}px`,
-      height: `${height}px`,
-      transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
-    },
-  });
+  let dataUrl: string;
+  if (isIpo) {
+    dataUrl = await toSvg(el, {
+      backgroundColor: bg,
+      filter: exportFilter,
+    });
+  } else {
+    const { width, height, viewport } = getExportDimensions(options.nodes);
+    dataUrl = await toSvg(el, {
+      backgroundColor: bg,
+      width,
+      height,
+      filter: exportFilter,
+      style: {
+        width: `${width}px`,
+        height: `${height}px`,
+        transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
+      },
+    });
+  }
 
   triggerDownload(dataUrl, `${slugify(options.title)}.svg`);
 }
@@ -153,27 +186,42 @@ export async function exportPdf(options: {
   nodes: FlowNode[];
   title: string;
   themeId: ThemeId;
+  mode?: DiagramMode;
 }) {
-  const viewportEl = document.querySelector(
-    '.react-flow__viewport'
-  ) as HTMLElement | null;
-  if (!viewportEl) throw new Error('Canvas viewport not found');
-
-  const { width, height, viewport } = getExportDimensions(options.nodes);
+  const mode = options.mode ?? 'iso';
+  const { el, isIpo } = getTargetElement(mode);
   const theme = THEMES[options.themeId] ?? THEMES['canva-clean'];
 
-  const dataUrl = await toPng(viewportEl, {
-    backgroundColor: theme.canvasBg,
-    width,
-    height,
-    pixelRatio: 2.5,
-    filter: exportFilter,
-    style: {
-      width: `${width}px`,
-      height: `${height}px`,
-      transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
-    },
-  });
+  let dataUrl: string;
+  let width: number;
+  let height: number;
+
+  if (isIpo) {
+    const rect = el.getBoundingClientRect();
+    width = Math.max(400, Math.ceil(el.scrollWidth || rect.width));
+    height = Math.max(300, Math.ceil(el.scrollHeight || rect.height));
+    dataUrl = await toPng(el, {
+      backgroundColor: theme.canvasBg,
+      pixelRatio: 2.5,
+      filter: exportFilter,
+    });
+  } else {
+    const dims = getExportDimensions(options.nodes);
+    width = dims.width;
+    height = dims.height;
+    dataUrl = await toPng(el, {
+      backgroundColor: theme.canvasBg,
+      width,
+      height,
+      pixelRatio: 2.5,
+      filter: exportFilter,
+      style: {
+        width: `${width}px`,
+        height: `${height}px`,
+        transform: `translate(${dims.viewport.x}px, ${dims.viewport.y}px) scale(${dims.viewport.zoom})`,
+      },
+    });
+  }
 
   const orientation = width > height ? 'landscape' : 'portrait';
   const pdf = new jsPDF({

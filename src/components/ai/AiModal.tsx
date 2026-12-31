@@ -22,7 +22,7 @@ import {
   getStoredPasscode,
   hasAiCredentials,
 } from '@/lib/ai-auth';
-import type { AIFlowchartPayload } from '@/types/flow';
+import type { AIFlowchartPayload, DiagramMode, IpoPayload } from '@/types/flow';
 import { cn } from '@/lib/utils';
 
 interface AiModalProps {
@@ -107,12 +107,23 @@ export function AiModal({
   isDark = false,
   onToast,
 }: AiModalProps) {
+  const activeMode = useFlowStore((s) => s.mode);
   const applyAiPayload = useFlowStore((s) => s.applyAiPayload);
+  const applyIpoPayload = useFlowStore((s) => s.applyIpoPayload);
   const getSimpleGraph = useFlowStore((s) => s.getSimpleGraph);
+  const getIpoPayload = useFlowStore((s) => s.getIpoPayload);
   const nodeCount = useFlowStore((s) => s.nodes.length);
   const edgeCount = useFlowStore((s) => s.edges.length);
+  const ipoRowCount = useFlowStore((s) => s.ipoRows.length);
 
+  const [diagramMode, setDiagramMode] = useState<DiagramMode>(activeMode);
   const [tab, setTab] = useState<'sketch' | 'text' | 'revise'>('text');
+
+  useEffect(() => {
+    if (open) {
+      setDiagramMode(activeMode);
+    }
+  }, [open, activeMode]);
   const [proposalText, setProposalText] = useState('');
   const [density, setDensity] = useState<'concise' | 'detailed'>('detailed');
   const [sketchNote, setSketchNote] = useState('');
@@ -203,6 +214,7 @@ export function AiModal({
       const body =
         tab === 'sketch'
           ? {
+              diagramMode,
               mode: 'sketch',
               imageBase64: sketchPreview?.base64,
               mimeType: sketchPreview?.mimeType,
@@ -211,12 +223,16 @@ export function AiModal({
             }
           : tab === 'revise'
           ? {
+              diagramMode,
               mode: 'revise',
               text: reviseInput.trim(),
               density,
-              currentGraph: getSimpleGraph(),
+              ...(diagramMode === 'ipo'
+                ? { currentIpo: getIpoPayload() }
+                : { currentGraph: getSimpleGraph() }),
             }
           : {
+              diagramMode,
               mode: 'text',
               text: proposalText.trim(),
               density,
@@ -237,15 +253,27 @@ export function AiModal({
         return;
       }
 
-      const payload = data as AIFlowchartPayload;
-      applyAiPayload(payload);
-
-      if (tab === 'revise') {
-        setReviseHistory((prev) => [reviseInput.trim(), ...prev].slice(0, 6));
-        setReviseInput('');
-        onToast(`Flowchart revised (${payload.nodes.length} nodes)`);
+      if (diagramMode === 'ipo' || data.mode === 'ipo') {
+        const ipoPayload = data as IpoPayload;
+        applyIpoPayload(ipoPayload);
+        if (tab === 'revise') {
+          setReviseHistory((prev) => [reviseInput.trim(), ...prev].slice(0, 6));
+          setReviseInput('');
+          onToast(`IPO Matrix revised (${ipoPayload.rows.length} rows)`);
+        } else {
+          onToast(`Generated IPO Matrix "${ipoPayload.title}" (${ipoPayload.rows.length} rows)`);
+        }
       } else {
-        onToast(`Generated "${payload.title}" (${payload.nodes.length} nodes)`);
+        const payload = data as AIFlowchartPayload;
+        applyAiPayload(payload);
+
+        if (tab === 'revise') {
+          setReviseHistory((prev) => [reviseInput.trim(), ...prev].slice(0, 6));
+          setReviseInput('');
+          onToast(`Flowchart revised (${payload.nodes.length} nodes)`);
+        } else {
+          onToast(`Generated "${payload.title}" (${payload.nodes.length} nodes)`);
+        }
       }
 
       onOpenChange(false);
@@ -317,6 +345,39 @@ export function AiModal({
                   <X className="w-4 h-4" />
                 </button>
               </Dialog.Close>
+            </div>
+          </div>
+
+          {/* Target Diagram Format Selector */}
+          <div className="flex items-center justify-between gap-2 mb-4 px-3 py-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
+            <span className="text-xs font-medium opacity-80">
+              Format Output:
+            </span>
+            <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => setDiagramMode('iso')}
+                className={cn(
+                  'px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer',
+                  diagramMode === 'iso'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'opacity-70 hover:opacity-100'
+                )}
+              >
+                ISO Flowchart
+              </button>
+              <button
+                type="button"
+                onClick={() => setDiagramMode('ipo')}
+                className={cn(
+                  'px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer',
+                  diagramMode === 'ipo'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'opacity-70 hover:opacity-100'
+                )}
+              >
+                IPO Matrix (Input · Proses · Output)
+              </button>
             </div>
           </div>
 
@@ -559,8 +620,15 @@ export function AiModal({
                 )}
               >
                 <span>
-                  Active Canvas Context: <strong>{nodeCount} nodes</strong>,{' '}
-                  <strong>{edgeCount} edges</strong>
+                  Active Canvas Context:{' '}
+                  {diagramMode === 'ipo' ? (
+                    <strong>{ipoRowCount} IPO rows</strong>
+                  ) : (
+                    <>
+                      <strong>{nodeCount} nodes</strong>,{' '}
+                      <strong>{edgeCount} edges</strong>
+                    </>
+                  )}
                 </span>
                 <span className="text-[11px] opacity-70">
                   Unrelated nodes are preserved

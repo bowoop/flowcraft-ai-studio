@@ -3,13 +3,20 @@ import { GoogleGenAI } from '@google/genai';
 import {
   AIFlowchartPayloadSchema,
   GEMINI_FLOWCHART_SCHEMA,
+  GEMINI_IPO_SCHEMA,
   GenerateRequestSchema,
+  IpoPayloadSchema,
   sanitizeAiPayload,
+  sanitizeIpoPayload,
 } from '@/lib/ai-schema';
 import {
+  buildIpoRevisePrompt,
+  buildIpoSketchPrompt,
+  buildIpoTextPrompt,
   buildRevisePrompt,
   buildSketchPrompt,
   buildTextPrompt,
+  IPO_SYSTEM_PROMPT,
   SYSTEM_PROMPT,
 } from '@/lib/prompts';
 
@@ -26,10 +33,8 @@ export async function POST(req: NextRequest) {
     let apiKeyToUse = '';
 
     if (customApiKey) {
-      // BYOK: user supplied their own Gemini API key
       apiKeyToUse = customApiKey;
     } else {
-      // Shared passcode gate
       if (serverPasscode && appPasscode !== serverPasscode) {
         return NextResponse.json(
           {
@@ -67,9 +72,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { mode, text, imageBase64, mimeType, density, currentGraph } =
-      parsedReq.data;
+    const {
+      diagramMode,
+      mode,
+      text,
+      imageBase64,
+      mimeType,
+      density,
+      currentGraph,
+      currentIpo,
+    } = parsedReq.data;
 
+    const isIpo = diagramMode === 'ipo';
     let contents: unknown;
 
     if (mode === 'sketch') {
@@ -90,18 +104,28 @@ export async function POST(req: NextRequest) {
                 data: cleanBase64,
               },
             },
-            { text: buildSketchPrompt(text) },
+            { text: isIpo ? buildIpoSketchPrompt(text) : buildSketchPrompt(text) },
           ],
         },
       ];
     } else if (mode === 'revise') {
-      if (!text?.trim() || !currentGraph) {
-        return NextResponse.json(
-          { error: 'Revision instruction and active flowchart are required.' },
-          { status: 400 }
-        );
+      if (isIpo) {
+        if (!text?.trim() || !currentIpo) {
+          return NextResponse.json(
+            { error: 'Revision instruction and active IPO matrix are required.' },
+            { status: 400 }
+          );
+        }
+        contents = buildIpoRevisePrompt(currentIpo, text);
+      } else {
+        if (!text?.trim() || !currentGraph) {
+          return NextResponse.json(
+            { error: 'Revision instruction and active flowchart are required.' },
+            { status: 400 }
+          );
+        }
+        contents = buildRevisePrompt(currentGraph, text);
       }
-      contents = buildRevisePrompt(currentGraph, text);
     } else {
       if (!text?.trim()) {
         return NextResponse.json(
@@ -109,7 +133,7 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      contents = buildTextPrompt(text, density);
+      contents = isIpo ? buildIpoTextPrompt(text) : buildTextPrompt(text, density);
     }
 
     const ai = new GoogleGenAI({ apiKey: apiKeyToUse });
@@ -117,10 +141,10 @@ export async function POST(req: NextRequest) {
       model: 'gemini-3.5-flash-lite',
       contents: contents as Parameters<typeof ai.models.generateContent>[0]['contents'],
       config: {
-        systemInstruction: SYSTEM_PROMPT,
-        temperature: 0.2,
+        systemInstruction: isIpo ? IPO_SYSTEM_PROMPT : SYSTEM_PROMPT,
+        temperature: isIpo ? 0.1 : 0.2,
         responseMimeType: 'application/json',
-        responseSchema: GEMINI_FLOWCHART_SCHEMA,
+        responseSchema: isIpo ? GEMINI_IPO_SCHEMA : GEMINI_FLOWCHART_SCHEMA,
       },
     });
 
@@ -140,6 +164,20 @@ export async function POST(req: NextRequest) {
         { error: 'AI response could not be parsed as valid JSON.' },
         { status: 502 }
       );
+    }
+
+    if (isIpo) {
+      const validated = IpoPayloadSchema.safeParse(parsedJson);
+      if (!validated.success) {
+        return NextResponse.json(
+          {
+            error: 'AI output did not match IPO Matrix schema.',
+            details: validated.error.flatten(),
+          },
+          { status: 502 }
+        );
+      }
+      return NextResponse.json(sanitizeIpoPayload(validated.data), { status: 200 });
     }
 
     const validated = AIFlowchartPayloadSchema.safeParse(parsedJson);

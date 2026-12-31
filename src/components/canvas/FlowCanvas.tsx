@@ -158,45 +158,6 @@ function FlowCanvasInner() {
       className="relative w-full h-full overflow-hidden transition-colors duration-200"
       style={{ backgroundColor: theme.canvasBg }}
     >
-      {/* Shared SVG Arrowhead Markers for Crisp Orthogonal Edges & Clean Export */}
-      <svg className="absolute w-0 h-0 pointer-events-none" aria-hidden="true">
-        <defs>
-          <marker
-            id="flow-arrow-default"
-            viewBox="0 0 12 12"
-            refX="10"
-            refY="6"
-            markerWidth="8"
-            markerHeight="8"
-            orient="auto-start-reverse"
-          >
-            <path d="M 1 1.5 L 10.5 6 L 1 10.5 z" fill={theme.edgeColor} />
-          </marker>
-          <marker
-            id="flow-arrow-loop"
-            viewBox="0 0 12 12"
-            refX="10"
-            refY="6"
-            markerWidth="8"
-            markerHeight="8"
-            orient="auto-start-reverse"
-          >
-            <path d="M 1 1.5 L 10.5 6 L 1 10.5 z" fill={theme.loopEdgeColor} />
-          </marker>
-          <marker
-            id="flow-arrow-selected"
-            viewBox="0 0 12 12"
-            refX="10"
-            refY="6"
-            markerWidth="8"
-            markerHeight="8"
-            orient="auto-start-reverse"
-          >
-            <path d="M 1 1.5 L 10.5 6 L 1 10.5 z" fill={theme.selectionRing} />
-          </marker>
-        </defs>
-      </svg>
-
       {mounted && (
         <ReactFlow
           nodes={nodes}

@@ -152,18 +152,28 @@ function ElkEdgeComponent({
     ? theme.loopEdgeColor
     : theme.edgeColor;
 
-  const markerId = selected
-    ? 'url(#flow-arrow-selected)'
-    : isLoop
-    ? 'url(#flow-arrow-loop)'
-    : 'url(#flow-arrow-default)';
+  const markerId = `flow-arrow-${id}`;
 
   return (
     <>
+      <defs>
+        <marker
+          id={markerId}
+          viewBox="0 0 12 12"
+          refX="10"
+          refY="6"
+          markerWidth="7"
+          markerHeight="7"
+          orient="auto-start-reverse"
+        >
+          <path d="M 1 1.5 L 10.5 6 L 1 10.5 z" fill={strokeColor} />
+        </marker>
+      </defs>
+
       <BaseEdge
         id={id}
         path={edgePath}
-        markerEnd={markerId}
+        markerEnd={`url(#${markerId})`}
         style={{
           stroke: strokeColor,
           strokeWidth: selected ? 2.4 : isLoop ? 2 : 1.85,

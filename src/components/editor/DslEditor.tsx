@@ -31,6 +31,15 @@ const miniDslLanguage = StreamLanguage.define({
     if (stream.match(/^\/\/.*/)) {
       return 'comment';
     }
+    if (stream.match(/^@(mode|headers)\b/i)) {
+      return 'meta';
+    }
+    if (stream.match(/^===\s*[A-Za-z0-9_-]*/)) {
+      return 'variableName';
+    }
+    if (stream.match(/^(INPUT|PROSES|PROCESS|OUTPUT|BADGE|FROM):/i)) {
+      return 'keyword';
+    }
     if (stream.match(/^\|\|/)) {
       return 'operator';
     }
@@ -97,12 +106,37 @@ const CHEATSHEET_ITEMS = [
   { syntax: '-> #id (Label)', desc: 'Loop / Skip ke #id', insert: '\n-> #start (Ulangi)' },
 ];
 
+const IPO_CHEATSHEET_ITEMS = [
+  {
+    syntax: '=== row_id',
+    desc: 'Blok tahap baru',
+    insert: '\n\n=== row_baru\nINPUT:\n  Bahan / Sampel\nPROSES: Judul Tahap\n  Langkah & kondisi proses\nOUTPUT: Hasil Tahap',
+  },
+  {
+    syntax: 'FROM: id1, id2',
+    desc: 'Panah putus-putus',
+    insert: '\nFROM: row_1, row_2',
+  },
+  {
+    syntax: 'BADGE: teks',
+    desc: 'Badge tujuan (navy)',
+    insert: '\nBADGE: Memenuhi Tujuan 1',
+  },
+  {
+    syntax: '**tebal** / *miring*',
+    desc: 'Format teks kaya',
+    insert: ' **Penting** *istilah*',
+  },
+];
+
 export function DslEditor() {
+  const mode = useFlowStore((s) => s.mode);
   const dslText = useFlowStore((s) => s.dslText);
   const parseErrors = useFlowStore((s) => s.parseErrors);
   const themeId = useFlowStore((s) => s.theme);
   const nodeCount = useFlowStore((s) => s.nodes.length);
   const edgeCount = useFlowStore((s) => s.edges.length);
+  const ipoRowCount = useFlowStore((s) => s.ipoRows.length);
   const setDslText = useFlowStore((s) => s.setDslText);
 
   const isDark = THEMES[themeId]?.isDark ?? false;
@@ -216,14 +250,16 @@ export function DslEditor() {
       >
         <div className="flex items-center gap-2 font-medium">
           <Code2 className="w-3.5 h-3.5 text-indigo-500" />
-          <span>Mini-DSL Outliner</span>
+          <span>{mode === 'ipo' ? 'IPO Matrix Outliner' : 'Mini-DSL Outliner'}</span>
           <span
             className={cn(
               'px-1.5 py-0.5 rounded-md text-[10px] font-mono',
               isDark ? 'bg-slate-800 text-slate-400' : 'bg-slate-200/70 text-slate-600'
             )}
           >
-            {nodeCount} nodes · {edgeCount} edges
+            {mode === 'ipo'
+              ? `${ipoRowCount} rows`
+              : `${nodeCount} nodes · ${edgeCount} edges`}
           </span>
         </div>
 
@@ -329,7 +365,7 @@ export function DslEditor() {
 
         {cheatsheetOpen && (
           <div className="px-3 pb-3 grid grid-cols-2 gap-1.5 max-h-60 overflow-y-auto">
-            {CHEATSHEET_ITEMS.map((item) => (
+            {(mode === 'ipo' ? IPO_CHEATSHEET_ITEMS : CHEATSHEET_ITEMS).map((item) => (
               <button
                 key={item.syntax}
                 type="button"

@@ -50,6 +50,7 @@ interface TopBarProps {
 export function TopBar({ onOpenAi, onOpenSettings, onToast }: TopBarProps) {
   const diagrams = useFlowStore((s) => s.diagrams);
   const activeDiagramId = useFlowStore((s) => s.activeDiagramId);
+  const mode = useFlowStore((s) => s.mode);
   const title = useFlowStore((s) => s.title);
   const dslText = useFlowStore((s) => s.dslText);
   const nodes = useFlowStore((s) => s.nodes);
@@ -59,6 +60,7 @@ export function TopBar({ onOpenAi, onOpenSettings, onToast }: TopBarProps) {
   const pastLen = useFlowStore((s) => s.past.length);
   const futureLen = useFlowStore((s) => s.future.length);
 
+  const setMode = useFlowStore((s) => s.setMode);
   const setTitle = useFlowStore((s) => s.setTitle);
   const setDirection = useFlowStore((s) => s.setDirection);
   const setTheme = useFlowStore((s) => s.setTheme);
@@ -84,6 +86,7 @@ export function TopBar({ onOpenAi, onOpenSettings, onToast }: TopBarProps) {
         dslText,
         theme: themeId,
         direction,
+        mode,
       });
       window.history.replaceState(null, '', url);
       await navigator.clipboard.writeText(url);
@@ -102,6 +105,7 @@ export function TopBar({ onOpenAi, onOpenSettings, onToast }: TopBarProps) {
         themeId,
         pixelRatio,
         transparent: transparentBg,
+        mode,
       });
       onToast(`Exported PNG (${pixelRatio}x${transparentBg ? ', transparent' : ''})`);
     } catch (err) {
@@ -119,6 +123,7 @@ export function TopBar({ onOpenAi, onOpenSettings, onToast }: TopBarProps) {
         title,
         themeId,
         transparent: transparentBg,
+        mode,
       });
       onToast('Exported vector SVG');
     } catch (err) {
@@ -131,7 +136,7 @@ export function TopBar({ onOpenAi, onOpenSettings, onToast }: TopBarProps) {
   const handleExportPdf = async () => {
     setExporting(true);
     try {
-      await exportPdf({ nodes, title, themeId });
+      await exportPdf({ nodes, title, themeId, mode });
       onToast('Exported A4 PDF');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'PDF export failed.');
@@ -150,7 +155,7 @@ export function TopBar({ onOpenAi, onOpenSettings, onToast }: TopBarProps) {
   };
 
   const handleExportJson = () => {
-    exportJsonFile({ title, dslText, theme: themeId, direction });
+    exportJsonFile({ title, dslText, theme: themeId, direction, mode });
     onToast('Downloaded FlowCraft JSON');
   };
 
@@ -170,6 +175,7 @@ export function TopBar({ onOpenAi, onOpenSettings, onToast }: TopBarProps) {
           dslText: parsed.dslText,
           theme: parsed.theme in THEMES ? parsed.theme : undefined,
           direction: parsed.direction === 'RIGHT' ? 'RIGHT' : 'DOWN',
+          mode: parsed.mode === 'ipo' ? 'ipo' : undefined,
         });
         onToast('Imported diagram from JSON');
       } catch {
@@ -332,8 +338,42 @@ export function TopBar({ onOpenAi, onOpenSettings, onToast }: TopBarProps) {
         </DropdownMenu.Root>
       </div>
 
-      {/* Right: Primary AI CTA, Direction, Theme, Audit, Undo/Redo, Share, Export, Settings */}
+      {/* Right: Mode Switch, Primary AI CTA, Direction, Theme, Audit, Undo/Redo, Share, Export, Settings */}
       <div className="flex items-center gap-1.5 shrink-0">
+        {/* ISO / IPO Mode Segmented Toggle */}
+        <div
+          className={cn(
+            'hidden sm:flex items-center rounded-lg border p-0.5 text-[11px] font-semibold',
+            isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-slate-100'
+          )}
+          title="Switch between ISO Flowchart and 3-column IPO Matrix mode"
+        >
+          <button
+            type="button"
+            onClick={() => setMode('iso')}
+            className={cn(
+              'px-2 py-1 rounded-md transition-all cursor-pointer',
+              mode === 'iso'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'opacity-70 hover:opacity-100'
+            )}
+          >
+            ISO
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('ipo')}
+            className={cn(
+              'px-2 py-1 rounded-md transition-all cursor-pointer',
+              mode === 'ipo'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'opacity-70 hover:opacity-100'
+            )}
+          >
+            IPO
+          </button>
+        </div>
+
         {/* AI Generate / Revise Primary Button */}
         <button
           type="button"
@@ -345,25 +385,27 @@ export function TopBar({ onOpenAi, onOpenSettings, onToast }: TopBarProps) {
           <span className="sm:hidden">AI</span>
         </button>
 
-        {/* Direction Toggle */}
-        <button
-          type="button"
-          onClick={() => setDirection(direction === 'DOWN' ? 'RIGHT' : 'DOWN')}
-          title={`Direction: ${direction === 'DOWN' ? 'Vertical (Top → Bottom)' : 'Horizontal (Left → Right)'}`}
-          className={cn(
-            'hidden lg:flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
-            isDark
-              ? 'border-slate-800 hover:bg-slate-800 text-slate-200'
-              : 'border-slate-200 hover:bg-slate-100 text-slate-700'
-          )}
-        >
-          {direction === 'DOWN' ? (
-            <ArrowDown className="w-3.5 h-3.5 text-indigo-500" />
-          ) : (
-            <ArrowRight className="w-3.5 h-3.5 text-indigo-500" />
-          )}
-          <span>{direction === 'DOWN' ? 'DOWN' : 'RIGHT'}</span>
-        </button>
+        {/* Direction Toggle (ISO mode only) */}
+        {mode === 'iso' && (
+          <button
+            type="button"
+            onClick={() => setDirection(direction === 'DOWN' ? 'RIGHT' : 'DOWN')}
+            title={`Direction: ${direction === 'DOWN' ? 'Vertical (Top → Bottom)' : 'Horizontal (Left → Right)'}`}
+            className={cn(
+              'hidden lg:flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+              isDark
+                ? 'border-slate-800 hover:bg-slate-800 text-slate-200'
+                : 'border-slate-200 hover:bg-slate-100 text-slate-700'
+            )}
+          >
+            {direction === 'DOWN' ? (
+              <ArrowDown className="w-3.5 h-3.5 text-indigo-500" />
+            ) : (
+              <ArrowRight className="w-3.5 h-3.5 text-indigo-500" />
+            )}
+            <span>{direction === 'DOWN' ? 'DOWN' : 'RIGHT'}</span>
+          </button>
+        )}
 
         {/* Theme Picker */}
         <DropdownMenu.Root>
@@ -431,8 +473,9 @@ export function TopBar({ onOpenAi, onOpenSettings, onToast }: TopBarProps) {
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
 
-        {/* Sanity Check / Audit Warning Badge */}
-        <Popover.Root>
+        {/* Sanity Check / Audit Warning Badge (ISO mode only) */}
+        {mode === 'iso' && (
+          <Popover.Root>
           <Popover.Trigger asChild>
             <button
               type="button"
@@ -504,6 +547,7 @@ export function TopBar({ onOpenAi, onOpenSettings, onToast }: TopBarProps) {
             </Popover.Content>
           </Popover.Portal>
         </Popover.Root>
+        )}
 
         {/* Undo / Redo */}
         <div

@@ -5,13 +5,22 @@ import {
   serializeToDsl,
   updateNodeInDsl,
 } from '@/engine/parser';
+import {
+  DEFAULT_IPO_DSL,
+  detectDslMode,
+  parseIpoDsl,
+  serializeIpoToDsl,
+} from '@/engine/ipo-parser';
 import { auditFlowchart } from '@/engine/audit';
 import { generateId } from '@/lib/utils';
 import type {
   AIFlowchartPayload,
   AuditWarning,
+  DiagramMode,
   FlowEdge,
   FlowNode,
+  IpoPayload,
+  IpoRow,
   LayoutDirection,
   NodeAccent,
   NodeShape,
@@ -35,10 +44,13 @@ interface HistorySnapshot {
 interface FlowStoreState {
   diagrams: SavedDiagram[];
   activeDiagramId: string;
+  mode: DiagramMode;
   title: string;
   dslText: string;
   nodes: FlowNode[];
   edges: FlowEdge[];
+  ipoHeaders: [string, string, string];
+  ipoRows: IpoRow[];
   parseErrors: ParseError[];
   auditWarnings: AuditWarning[];
   direction: LayoutDirection;
@@ -53,6 +65,7 @@ interface FlowStoreState {
 
   // Actions
   hydrateFromStorage: () => void;
+  setMode: (mode: DiagramMode) => void;
   setDslText: (text: string, recordHistory?: boolean) => void;
   setTitle: (title: string) => void;
   setDirection: (direction: LayoutDirection) => void;
@@ -69,11 +82,13 @@ interface FlowStoreState {
 
   // AI & Import Actions
   applyAiPayload: (payload: AIFlowchartPayload) => void;
+  applyIpoPayload: (payload: IpoPayload) => void;
   importState: (data: {
     title?: string;
     dslText: string;
     theme?: ThemeId;
     direction?: LayoutDirection;
+    mode?: DiagramMode;
   }) => void;
 
   // Multi-diagram LocalStorage Manager
@@ -91,6 +106,7 @@ interface FlowStoreState {
 
   // Graph export helper for AI Revise
   getSimpleGraph: () => AIFlowchartPayload;
+  getIpoPayload: () => IpoPayload;
 }
 
 function buildGraphFromDsl(dslText: string) {
@@ -147,10 +163,13 @@ const defaultDiagram: SavedDiagram = {
 export const useFlowStore = create<FlowStoreState>((set, get) => ({
   diagrams: [defaultDiagram],
   activeDiagramId: initialId,
+  mode: 'iso',
   title: initialTitle,
   dslText: DEFAULT_DSL,
   nodes: initialGraph.nodes,
   edges: initialGraph.edges,
+  ipoHeaders: ['INPUT', 'PROSES', 'OUTPUT'],
+  ipoRows: [],
   parseErrors: initialGraph.parseErrors,
   auditWarnings: initialGraph.auditWarnings,
   direction: 'DOWN',
@@ -172,21 +191,44 @@ export const useFlowStore = create<FlowStoreState>((set, get) => ({
         if (Array.isArray(parsed) && parsed.length > 0) {
           const active =
             parsed.find((d) => d.id === savedActive) ?? parsed[0];
-          const graph = buildGraphFromDsl(active.dslText);
-          set({
-            diagrams: parsed,
-            activeDiagramId: active.id,
-            title: active.title,
-            dslText: active.dslText,
-            theme: active.theme,
-            direction: active.direction,
-            nodes: graph.nodes,
-            edges: graph.edges,
-            parseErrors: graph.parseErrors,
-            auditWarnings: graph.auditWarnings,
-            layoutVersion: get().layoutVersion + 1,
-            isHydrated: true,
-          });
+          const detectedMode: DiagramMode =
+            active.mode ?? detectDslMode(active.dslText);
+
+          if (detectedMode === 'ipo') {
+            const ipo = parseIpoDsl(active.dslText);
+            set({
+              diagrams: parsed,
+              activeDiagramId: active.id,
+              mode: 'ipo',
+              title: active.title,
+              dslText: active.dslText,
+              theme: active.theme,
+              direction: active.direction,
+              ipoHeaders: ipo.headers,
+              ipoRows: ipo.rows,
+              parseErrors: ipo.parseErrors,
+              auditWarnings: [],
+              layoutVersion: get().layoutVersion + 1,
+              isHydrated: true,
+            });
+          } else {
+            const graph = buildGraphFromDsl(active.dslText);
+            set({
+              diagrams: parsed,
+              activeDiagramId: active.id,
+              mode: 'iso',
+              title: active.title,
+              dslText: active.dslText,
+              theme: active.theme,
+              direction: active.direction,
+              nodes: graph.nodes,
+              edges: graph.edges,
+              parseErrors: graph.parseErrors,
+              auditWarnings: graph.auditWarnings,
+              layoutVersion: get().layoutVersion + 1,
+              isHydrated: true,
+            });
+          }
           return;
         }
       }
@@ -196,6 +238,59 @@ export const useFlowStore = create<FlowStoreState>((set, get) => ({
 
     persistDiagrams(get().diagrams, get().activeDiagramId);
     set({ isHydrated: true });
+  },
+
+  setMode: (nextMode) => {
+    const state = get();
+    if (nextMode === state.mode) return;
+
+    if (nextMode === 'ipo') {
+      // Switch to an existing saved IPO diagram if current is ISO, or create one from template
+      const existingIpo = state.diagrams.find(
+        (d) => (d.mode ?? detectDslMode(d.dslText)) === 'ipo'
+      );
+      if (existingIpo) {
+        state.selectDiagram(existingIpo.id);
+        return;
+      }
+      const newDiag: SavedDiagram = {
+        id: generateId('ipo'),
+        title: 'Skema Metodologi Penelitian (IPO)',
+        dslText: DEFAULT_IPO_DSL,
+        theme: 'corporate-slate',
+        direction: 'DOWN',
+        mode: 'ipo',
+        updatedAt: Date.now(),
+      };
+      const ipo = parseIpoDsl(newDiag.dslText);
+      const nextDiagrams = [newDiag, ...state.diagrams];
+      persistDiagrams(nextDiagrams, newDiag.id);
+      set({
+        diagrams: nextDiagrams,
+        activeDiagramId: newDiag.id,
+        mode: 'ipo',
+        title: newDiag.title,
+        dslText: newDiag.dslText,
+        theme: newDiag.theme,
+        direction: newDiag.direction,
+        ipoHeaders: ipo.headers,
+        ipoRows: ipo.rows,
+        parseErrors: ipo.parseErrors,
+        auditWarnings: [],
+        selectedNodeId: null,
+        past: [],
+        future: [],
+      });
+    } else {
+      const existingIso = state.diagrams.find(
+        (d) => (d.mode ?? detectDslMode(d.dslText)) === 'iso'
+      );
+      if (existingIso) {
+        state.selectDiagram(existingIso.id);
+        return;
+      }
+      state.createNewDiagram('Untitled Flowchart', DEFAULT_DSL);
+    }
   },
 
   setDslText: (text, recordHistory = true) => {
@@ -213,15 +308,35 @@ export const useFlowStore = create<FlowStoreState>((set, get) => ({
         ]
       : state.past;
 
-    const graph = buildGraphFromDsl(text);
+    const detectedMode: DiagramMode =
+      detectDslMode(text) === 'ipo' ? 'ipo' : state.mode;
+
     const updatedDiagrams = state.diagrams.map((d) =>
       d.id === state.activeDiagramId
-        ? { ...d, dslText: text, updatedAt: Date.now() }
+        ? { ...d, dslText: text, mode: detectedMode, updatedAt: Date.now() }
         : d
     );
     persistDiagrams(updatedDiagrams, state.activeDiagramId);
 
+    if (detectedMode === 'ipo') {
+      const ipo = parseIpoDsl(text);
+      set({
+        mode: 'ipo',
+        dslText: text,
+        ipoHeaders: ipo.headers,
+        ipoRows: ipo.rows,
+        parseErrors: ipo.parseErrors,
+        auditWarnings: [],
+        diagrams: updatedDiagrams,
+        past,
+        future: recordHistory ? [] : state.future,
+      });
+      return;
+    }
+
+    const graph = buildGraphFromDsl(text);
     set({
+      mode: 'iso',
       dslText: text,
       nodes: graph.nodes,
       edges: graph.edges,
@@ -521,7 +636,45 @@ export const useFlowStore = create<FlowStoreState>((set, get) => ({
     });
   },
 
-  importState: ({ title, dslText, theme, direction }) => {
+  applyIpoPayload: (payload) => {
+    const state = get();
+    const dslText = serializeIpoToDsl(payload);
+    const past = [
+      ...state.past.slice(-(MAX_HISTORY - 1)),
+      { dslText: state.dslText, direction: state.direction, theme: state.theme },
+    ];
+    const nextTitle = payload.title?.trim() || state.title;
+    const ipo = parseIpoDsl(dslText);
+
+    const updatedDiagrams = state.diagrams.map((d) =>
+      d.id === state.activeDiagramId
+        ? {
+            ...d,
+            title: nextTitle,
+            dslText,
+            mode: 'ipo' as DiagramMode,
+            updatedAt: Date.now(),
+          }
+        : d
+    );
+    persistDiagrams(updatedDiagrams, state.activeDiagramId);
+
+    set({
+      mode: 'ipo',
+      title: nextTitle,
+      dslText,
+      ipoHeaders: ipo.headers,
+      ipoRows: ipo.rows,
+      parseErrors: ipo.parseErrors,
+      auditWarnings: [],
+      diagrams: updatedDiagrams,
+      selectedNodeId: null,
+      past,
+      future: [],
+    });
+  },
+
+  importState: ({ title, dslText, theme, direction, mode }) => {
     const state = get();
     const past = [
       ...state.past.slice(-(MAX_HISTORY - 1)),
@@ -530,7 +683,7 @@ export const useFlowStore = create<FlowStoreState>((set, get) => ({
     const nextTheme = theme ?? state.theme;
     const nextDirection = direction ?? state.direction;
     const nextTitle = title ?? state.title;
-    const graph = buildGraphFromDsl(dslText);
+    const nextMode: DiagramMode = mode ?? detectDslMode(dslText);
 
     const updatedDiagrams = state.diagrams.map((d) =>
       d.id === state.activeDiagramId
@@ -540,13 +693,36 @@ export const useFlowStore = create<FlowStoreState>((set, get) => ({
             dslText,
             theme: nextTheme,
             direction: nextDirection,
+            mode: nextMode,
             updatedAt: Date.now(),
           }
         : d
     );
     persistDiagrams(updatedDiagrams, state.activeDiagramId);
 
+    if (nextMode === 'ipo') {
+      const ipo = parseIpoDsl(dslText);
+      set({
+        mode: 'ipo',
+        title: nextTitle,
+        dslText,
+        theme: nextTheme,
+        direction: nextDirection,
+        ipoHeaders: ipo.headers,
+        ipoRows: ipo.rows,
+        parseErrors: ipo.parseErrors,
+        auditWarnings: [],
+        diagrams: updatedDiagrams,
+        selectedNodeId: null,
+        past,
+        future: [],
+      });
+      return;
+    }
+
+    const graph = buildGraphFromDsl(dslText);
     set({
+      mode: 'iso',
       title: nextTitle,
       dslText,
       theme: nextTheme,
@@ -565,6 +741,7 @@ export const useFlowStore = create<FlowStoreState>((set, get) => ({
 
   createNewDiagram: (title = 'Untitled Flowchart', dslText) => {
     const state = get();
+    const isIpo = dslText ? detectDslMode(dslText) === 'ipo' : false;
     const starterDsl =
       dslText ??
       `[start] Mulai #start\n[io] Input Data\nProses Utama\n? Berhasil?\n  - Ya -> Simpan Hasil [db]\n  - Tidak -> Tampilkan Error\n[end] Selesai`;
@@ -574,15 +751,38 @@ export const useFlowStore = create<FlowStoreState>((set, get) => ({
       dslText: starterDsl,
       theme: state.theme,
       direction: 'DOWN',
+      mode: isIpo ? 'ipo' : 'iso',
       updatedAt: Date.now(),
     };
     const nextDiagrams = [newDiag, ...state.diagrams];
-    const graph = buildGraphFromDsl(starterDsl);
     persistDiagrams(nextDiagrams, newDiag.id);
 
+    if (isIpo) {
+      const ipo = parseIpoDsl(starterDsl);
+      set({
+        diagrams: nextDiagrams,
+        activeDiagramId: newDiag.id,
+        mode: 'ipo',
+        title: newDiag.title,
+        dslText: newDiag.dslText,
+        theme: newDiag.theme,
+        direction: newDiag.direction,
+        ipoHeaders: ipo.headers,
+        ipoRows: ipo.rows,
+        parseErrors: ipo.parseErrors,
+        auditWarnings: [],
+        selectedNodeId: null,
+        past: [],
+        future: [],
+      });
+      return;
+    }
+
+    const graph = buildGraphFromDsl(starterDsl);
     set({
       diagrams: nextDiagrams,
       activeDiagramId: newDiag.id,
+      mode: 'iso',
       title: newDiag.title,
       dslText: newDiag.dslText,
       theme: newDiag.theme,
@@ -603,11 +803,33 @@ export const useFlowStore = create<FlowStoreState>((set, get) => ({
     const found = state.diagrams.find((d) => d.id === id);
     if (!found || found.id === state.activeDiagramId) return;
 
-    const graph = buildGraphFromDsl(found.dslText);
+    const nextMode: DiagramMode = found.mode ?? detectDslMode(found.dslText);
     persistDiagrams(state.diagrams, found.id);
 
+    if (nextMode === 'ipo') {
+      const ipo = parseIpoDsl(found.dslText);
+      set({
+        activeDiagramId: found.id,
+        mode: 'ipo',
+        title: found.title,
+        dslText: found.dslText,
+        theme: found.theme,
+        direction: found.direction,
+        ipoHeaders: ipo.headers,
+        ipoRows: ipo.rows,
+        parseErrors: ipo.parseErrors,
+        auditWarnings: [],
+        selectedNodeId: null,
+        past: [],
+        future: [],
+      });
+      return;
+    }
+
+    const graph = buildGraphFromDsl(found.dslText);
     set({
       activeDiagramId: found.id,
+      mode: 'iso',
       title: found.title,
       dslText: found.dslText,
       theme: found.theme,
@@ -796,6 +1018,16 @@ export const useFlowStore = create<FlowStoreState>((set, get) => ({
         isLoop: e.data?.isLoop,
         isSkip: e.data?.isSkip,
       })),
+    };
+  },
+
+  getIpoPayload: () => {
+    const state = get();
+    return {
+      mode: 'ipo',
+      title: state.title,
+      headers: state.ipoHeaders,
+      rows: state.ipoRows,
     };
   },
 }));
